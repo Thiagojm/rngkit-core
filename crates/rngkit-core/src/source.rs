@@ -1,6 +1,7 @@
 //! Source identifiers, safe descriptors, and the synchronous entropy trait.
 
 use std::fmt;
+use std::str::FromStr;
 
 use serde::{Deserialize, Serialize};
 
@@ -119,6 +120,14 @@ impl TryFrom<String> for SourceId {
     type Error = CoreError;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
+        Self::new(value)
+    }
+}
+
+impl FromStr for SourceId {
+    type Err = CoreError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
         Self::new(value)
     }
 }
