@@ -30,6 +30,7 @@ fn write(path: &Path, body: &str) -> PathBuf {
 
 #[test]
 fn legacy_current_and_mixed_sets_preview_and_create_schema_two() {
+    let _offset = rngkit_recording::force_local_offset(UtcOffset::UTC);
     let dir = tempdir().unwrap();
     let legacy = write(
         &dir.path().join("20260824T145947_trng_s16_i1.csv"),
@@ -108,6 +109,7 @@ fn legacy_current_and_mixed_sets_preview_and_create_schema_two() {
 
 #[test]
 fn generic_inspection_rejects_bin_and_overlapping_mixed_ranges() {
+    let _offset = rngkit_recording::force_local_offset(UtcOffset::UTC);
     let dir = tempdir().unwrap();
     let legacy = write(
         &dir.path().join("20260824T145947_trng_s16_i1.csv"),

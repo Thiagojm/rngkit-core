@@ -56,7 +56,7 @@ pub struct NormalizedMeta {
     pub overrun_count: Option<u64>,
     /// Timestamp provenance for the sample series.
     pub provenance: TimestampProvenance,
-    /// Local UTC offset used for the filename, when known.
+    /// Local UTC offset of the recorded clock, when known, as `±HH:MM`.
     pub local_utc_offset: Option<String>,
 }
 

@@ -9,7 +9,7 @@ use rngkit_core::{
 };
 use rngkit_recording::{
     ConcatenationStem, NormalizedMeta, NormalizedSession, SessionStem, create_csv_concatenation_at,
-    create_legacy_csv_concatenation_at, open_concatenation, open_standalone,
+    create_legacy_csv_concatenation_at, force_local_offset, open_concatenation, open_standalone,
 };
 use rngkit_xlsx::{
     ChartXAxisMode, EXCEL_MAX_SAMPLE_ROWS, Overwrite, REF_MINUS, REF_PLUS, ReportOptions,
@@ -138,6 +138,105 @@ fn workbook_has_summary_samples_and_reference_chart() {
     ] {
         assert!(!lower.contains(banned), "chart xml contained {banned}");
     }
+}
+
+fn summary_value(path: &std::path::Path, field: &str) -> Data {
+    let mut wb: Xlsx<_> = open_workbook(path).unwrap();
+    let summary = wb.worksheet_range(SUMMARY_SHEET).unwrap();
+    let row = summary
+        .rows()
+        .find(|row| row[0] == Data::String(field.into()));
+    row.unwrap_or_else(|| panic!("missing {field}"))[1].clone()
+}
+
+#[test]
+fn summary_numbers_are_numeric_and_zeros_are_reported() {
+    let dir = tempdir().unwrap();
+    let dest = dir.path().join("report.xlsx");
+    write_report(
+        &session_with(&[4, 8, 0, 1]),
+        &dest,
+        Overwrite::ErrorIfExists,
+    )
+    .unwrap();
+    for (field, expected) in [
+        ("Sample bits", 8.0),
+        ("Interval seconds", 1.0),
+        ("Committed samples", 4.0),
+        ("Total bits", 32.0),
+        ("Total ones", 13.0),
+        ("Total zeros", 19.0),
+        ("Observed proportion", 13.0 / 32.0),
+        ("Deviation from 0.5", 13.0 / 32.0 - 0.5),
+        ("Descriptive final Z", -6.0 / 32f64.sqrt()),
+        ("Timing overruns", 0.0),
+    ] {
+        match summary_value(&dest, field) {
+            Data::Float(value) => assert!((value - expected).abs() < 1e-12, "{field}: {value}"),
+            other => panic!("{field} is not numeric: {other:?}"),
+        }
+    }
+    assert_eq!(
+        summary_value(&dest, "Source"),
+        Data::String("pseudo".into())
+    );
+}
+
+#[test]
+fn chart_labels_sit_at_the_bottom_and_add_dates_across_days() {
+    let dir = tempdir().unwrap();
+    let csv = |rows: &str| {
+        format!(
+            "sample_index,captured_at_utc,elapsed_ms,acquisition_ms,ones,byte_offset,byte_length\n{rows}"
+        )
+    };
+    // 23:59:59 local on the 24th, then 00:00:01 on the 25th, at UTC-3.
+    let input = dir.path().join("20260824T235958_trng_s16_i2.csv");
+    std::fs::write(
+        &input,
+        csv("1,2026-08-25T02:59:59Z,1000,2,6,0,2\n2,2026-08-25T03:00:01Z,3000,2,5,2,2\n"),
+    )
+    .unwrap();
+    let session = open_standalone(&input).unwrap();
+    let dest = dir.path().join("report.xlsx");
+    write_report(&session, &dest, Overwrite::ErrorIfExists).unwrap();
+    let mut wb: Xlsx<_> = open_workbook(&dest).unwrap();
+    let samples = wb.worksheet_range(SAMPLES_SHEET).unwrap();
+    for (row, label) in [(1, "2026-08-24 23:59:59"), (2, "2026-08-25 00:00:01")] {
+        assert_eq!(
+            samples.get_value((row, 11)),
+            Some(&Data::String(label.into()))
+        );
+    }
+    assert_eq!(summary_value(&dest, "Duration seconds"), Data::Float(3.0));
+    let xml = chart_xml(&dest);
+    assert!(xml.contains("<c:tickLblPos val=\"low\"/>"));
+    assert!(xml.contains("<c:majorTickMark val=\"none\"/>"));
+}
+
+#[test]
+fn combined_charts_use_the_recorded_local_clock() {
+    let offset = time::UtcOffset::from_hms(-3, 0, 0).unwrap();
+    let _offset = force_local_offset(offset);
+    let dir = tempdir().unwrap();
+    let legacy = dir.path().join("20260824T110000_trng_s16_i1.csv");
+    std::fs::write(&legacy, "20260824T110001,8\n20260824T110002,7\n").unwrap();
+    let local = time::OffsetDateTime::parse("2026-08-24T12:00:00-03:00", &Rfc3339).unwrap();
+    let bundle =
+        create_csv_concatenation_at(&[legacy], &dir.path().join("out"), local, offset).unwrap();
+    let dest = dir.path().join("report.xlsx");
+    let session = open_concatenation(&bundle).unwrap();
+    write_report(&session, &dest, Overwrite::ErrorIfExists).unwrap();
+    let mut wb: Xlsx<_> = open_workbook(&dest).unwrap();
+    let samples = wb.worksheet_range(SAMPLES_SHEET).unwrap();
+    assert_eq!(
+        samples.get_value((1, 11)),
+        Some(&Data::String("11:00:01".into()))
+    );
+    assert_eq!(
+        summary_value(&dest, "Started at UTC"),
+        Data::String("2026-08-24T14:00:01Z".into())
+    );
 }
 
 #[test]

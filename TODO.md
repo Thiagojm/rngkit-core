@@ -32,6 +32,10 @@
   is normalized through a valid recorded CSV sibling; stable/MSRV validation
   passed.
 
+- Legacy clocks convert to UTC for reading, ordering, and overlap; standalone
+  start/duration, typed Summary, total zeros, and chart axis labels corrected
+  (2026-12-29). Stable/MSRV suites passed on Windows.
+
 ## In progress
 
 - Optional Excel inspection of recorded-time and BIN/index workbooks remains

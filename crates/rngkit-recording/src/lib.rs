@@ -4,6 +4,7 @@ pub mod concatenation;
 pub mod consistency;
 pub mod error;
 pub mod legacy_v3;
+mod local_time;
 pub mod manifest;
 pub mod naming;
 pub mod native;
@@ -26,6 +27,8 @@ pub use consistency::{ConsistencyReport, ConsistencyWarning};
 pub use error::{ConcatenationCompatibilityField, RecordingError};
 pub use fsutil::join_contained;
 pub use legacy_v3::open_legacy;
+#[doc(hidden)]
+pub use local_time::{ForcedLocalOffset, force_local_offset};
 pub use manifest::{Manifest, ManifestStatus, SCHEMA_VERSION};
 pub use naming::{SessionStem, now_local};
 pub use native::{FailPoint, NATIVE_CSV_COLUMNS, NativeCsvRow, NativeSession, SessionWriter};

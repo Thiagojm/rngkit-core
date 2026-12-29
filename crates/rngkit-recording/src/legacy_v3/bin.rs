@@ -10,6 +10,7 @@ use rngkit_core::{
 };
 
 use crate::error::RecordingError;
+use crate::local_time::wall_clock_to_utc;
 use crate::naming::SessionStem;
 
 /// Metadata for one exact BIN sample. The raw payload is not retained.
@@ -157,7 +158,7 @@ pub fn records_from_bin(
     stem: &SessionStem,
     reader: &mut LegacyBinReader,
 ) -> Result<Vec<SampleRecord>, RecordingError> {
-    let start = stem.local_start();
+    let start = wall_clock_to_utc(stem.local_start())?.inner();
     let interval_secs = i64::from(stem.interval().get());
     let mut records = Vec::new();
     while let Some(meta) = reader.read_next()? {

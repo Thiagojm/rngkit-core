@@ -80,7 +80,8 @@ descriptive cumulative statistics, and can export an Excel report.
   charts use sample indexes; title and axis copy remains descriptive
 - Recorded-time chart labels use a native manifest's captured local UTC offset.
   Without a manifest, current CSVs infer that offset from the canonical local
-  filename start versus the first UTC row; legacy CSV clocks remain unshifted.
+  filename start versus the first UTC row. Legacy local clocks are converted to
+  UTC with this computer's time zone, then shown in local time.
   Full normalized timestamps are preserved in the Samples sheet
 
 ## Current validation evidence

@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 use rngkit_core::{SessionStatus, TimestampProvenance};
 
 use crate::error::RecordingError;
+use crate::local_time::{local_offset_at, wall_clock_to_utc};
+use crate::manifest::format_offset;
 use crate::naming::SessionStem;
 use crate::normalized::{NormalizedMeta, NormalizedSession};
 
@@ -60,6 +62,8 @@ pub fn open_legacy(path: impl AsRef<Path>) -> Result<NormalizedSession, Recordin
         }
     };
 
+    let started_at = wall_clock_to_utc(stem.local_start())?;
+    let offset = local_offset_at(started_at.inner())?;
     let meta = NormalizedMeta {
         stem: stem_str,
         source_id: stem.source().clone(),
@@ -68,12 +72,12 @@ pub fn open_legacy(path: impl AsRef<Path>) -> Result<NormalizedSession, Recordin
         fold: stem.fold(),
         sample_bits: stem.sample_bits(),
         interval: stem.interval(),
-        started_at: Some(rngkit_core::UtcTimestamp::new(stem.local_start())),
+        started_at: Some(started_at),
         completed_at: records.last().map(|r| r.timestamp),
         status: SessionStatus::Completed,
         overrun_count: None,
         provenance,
-        local_utc_offset: None,
+        local_utc_offset: Some(format_offset(offset)),
     };
     Ok(NormalizedSession::from_parts(meta, records))
 }

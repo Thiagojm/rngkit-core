@@ -18,7 +18,7 @@ pub const EXCEL_MAX_ROWS: u64 = 1_048_576;
 pub const EXCEL_MAX_SAMPLE_ROWS: u64 = EXCEL_MAX_ROWS - 1;
 
 /// Summary field labels in display order.
-pub const SUMMARY_FIELDS: [&str; 17] = [
+pub const SUMMARY_FIELDS: [&str; 18] = [
     "Source",
     "Variant",
     "Fold",
@@ -26,11 +26,12 @@ pub const SUMMARY_FIELDS: [&str; 17] = [
     "Interval seconds",
     "Started at UTC",
     "Completed at UTC",
-    "Duration",
+    "Duration seconds",
     "Status",
     "Committed samples",
     "Total bits",
     "Total ones",
+    "Total zeros",
     "Observed proportion",
     "Deviation from 0.5",
     DESCRIPTIVE_Z_LABEL,

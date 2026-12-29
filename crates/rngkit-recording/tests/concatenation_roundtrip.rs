@@ -80,6 +80,7 @@ fn bundle_names(dir: &Path) -> BTreeSet<String> {
 
 #[test]
 fn create_and_open_preserves_ordered_rows_and_leaves_inputs_unchanged() {
+    let _offset = rngkit_recording::force_local_offset(UtcOffset::UTC);
     let dir = tempdir().unwrap();
     let later = write_csv(dir.path(), STEM_B, FILE_B);
     let earlier = write_csv(dir.path(), STEM_A, FILE_A);
