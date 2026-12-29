@@ -139,14 +139,13 @@
 - Impact: consumers must pin an exact reachable revision; `mixed` is not a
   collectable source
 
-### MSRV-compatible Excel stack (2026-08-21)
+### MSRV 1.94 and current dependencies (2026-12-29)
 
-- Status: accepted
-- Contract:
-  - `rust_xlsxwriter = 0.96.0` (MSRV 1.83); not 0.97+ (MSRV 1.88)
-  - Test reader `calamine = 0.35.0` (MSRV 1.83); not 0.36+ (MSRV 1.88)
-- Why: workspace MSRV is 1.85; latest Excel crates require 1.88
-- Impact: pin these versions in the workspace table; bump only after MSRV review
+- Status: accepted; replaces the 1.85 floor and its Excel version limits
+- Contract: `rust_xlsxwriter` and the test reader `calamine` stay pinned to exact
+  versions because reports depend on their output
+- Why: current Tauri, dialog plugin, Excel, and time releases need up to Rust 1.94
+- Impact: bump the pinned Excel crates only with a visual check of a report
 
 ### Flat legacy concatenation and contextual report charts (2026-08-25)
 

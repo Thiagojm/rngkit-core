@@ -262,10 +262,10 @@ impl SourceDescriptor {
         if label.trim().is_empty() {
             return Err(CoreError::EmptyDescriptorField { field: "label" });
         }
-        if let Some(variant) = &variant {
-            if variant.trim().is_empty() {
-                return Err(CoreError::EmptyDescriptorField { field: "variant" });
-            }
+        if let Some(variant) = &variant
+            && variant.trim().is_empty()
+        {
+            return Err(CoreError::EmptyDescriptorField { field: "variant" });
         }
         Ok(Self {
             id,

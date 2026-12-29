@@ -17,7 +17,7 @@ layer before a future Tauri application.
 
 ## Constraints
 
-- Rust edition 2024, MSRV 1.85, MIT
+- Rust edition 2024, MSRV 1.94, MIT
 - No Tauri, Tokio, GUI, or other async runtime
 - One source per session; no reconnect, resume, or XOR-combined sources
 - Cumulative Z is descriptive; `±1.96` lines are visual references only

@@ -38,7 +38,7 @@ descriptive cumulative statistics, and can export an Excel report.
 
 ## Stable constraints
 
-- Edition 2024, MSRV 1.85, version 0.1.0, MIT
+- Edition 2024, MSRV 1.94, version 0.1.0, MIT
 - No Tauri, Tokio, GUI, or other async runtime
 - Source crates stay external, revision-pinned Git dependencies
 - Default tests never enumerate or open hardware

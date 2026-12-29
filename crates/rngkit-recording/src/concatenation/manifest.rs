@@ -532,13 +532,13 @@ impl ConcatenationManifest {
             if input.output_start.get() != expected_start {
                 return Err(RecordingError::InconsistentConcatenationRange);
             }
-            if let Some((prev, left_basename)) = prev_last {
-                if prev >= input.first_timestamp {
-                    return Err(RecordingError::OverlappingConcatenationRanges {
-                        left_basename: left_basename.to_owned(),
-                        right_basename: input.basename.clone(),
-                    });
-                }
+            if let Some((prev, left_basename)) = prev_last
+                && prev >= input.first_timestamp
+            {
+                return Err(RecordingError::OverlappingConcatenationRanges {
+                    left_basename: left_basename.to_owned(),
+                    right_basename: input.basename.clone(),
+                });
             }
             total = total
                 .checked_add(input.row_count)
