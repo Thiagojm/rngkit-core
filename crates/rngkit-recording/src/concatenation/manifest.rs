@@ -11,6 +11,7 @@ use time::UtcOffset;
 
 use crate::concatenation::naming::ConcatenationStem;
 use crate::error::RecordingError;
+use crate::manifest::format_offset;
 use crate::naming::{SessionStem, validate_fold_rules};
 use crate::normalized::StandaloneInputFormat;
 
@@ -531,13 +532,13 @@ impl ConcatenationManifest {
             if input.output_start.get() != expected_start {
                 return Err(RecordingError::InconsistentConcatenationRange);
             }
-            if let Some((prev, left_basename)) = prev_last {
-                if prev >= input.first_timestamp {
-                    return Err(RecordingError::OverlappingConcatenationRanges {
-                        left_basename: left_basename.to_owned(),
-                        right_basename: input.basename.clone(),
-                    });
-                }
+            if let Some((prev, left_basename)) = prev_last
+                && prev >= input.first_timestamp
+            {
+                return Err(RecordingError::OverlappingConcatenationRanges {
+                    left_basename: left_basename.to_owned(),
+                    right_basename: input.basename.clone(),
+                });
             }
             total = total
                 .checked_add(input.row_count)
@@ -751,13 +752,4 @@ pub(crate) fn validate_basename(name: &str) -> Result<(), RecordingError> {
         });
     }
     Ok(())
-}
-
-fn format_offset(offset: UtcOffset) -> String {
-    let whole = offset.whole_seconds();
-    let sign = if whole < 0 { '-' } else { '+' };
-    let abs = whole.unsigned_abs();
-    let hours = abs / 3600;
-    let minutes = (abs % 3600) / 60;
-    format!("{sign}{hours:02}:{minutes:02}")
 }

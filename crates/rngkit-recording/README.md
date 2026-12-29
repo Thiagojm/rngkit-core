@@ -34,6 +34,9 @@ family restriction. Flat concatenation rejects current headers, empty or
 decreasing legacy rows, unsupported sources, and invalid one-counts. A
 same-stem pair is validated without changing either input.
 
+Legacy rows and filename starts are local wall clocks without a recorded time
+zone. Readers convert them to UTC using this computer's time zone at that date.
+
 inspect_csv_inputs streams distinct nonempty current or legacy CSV files,
 hashes each file with SHA-256, and returns chronologically ordered preview
 metadata with a current_csv or legacy_v3_csv format label. Inputs must share

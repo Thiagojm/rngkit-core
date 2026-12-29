@@ -335,7 +335,7 @@ fn require_same_stem_file(name: &str, stem: &str, extension: &str) -> Result<(),
     Ok(())
 }
 
-fn format_offset(offset: UtcOffset) -> String {
+pub(crate) fn format_offset(offset: UtcOffset) -> String {
     let whole = offset.whole_seconds();
     let sign = if whole < 0 { '-' } else { '+' };
     let abs = whole.unsigned_abs();

@@ -4,12 +4,15 @@ use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
-use rngkit_core::{SampleBits, SampleRecord, SessionStatus, TimestampProvenance};
+use rngkit_core::{SampleBits, SampleRecord, SessionStatus, TimestampProvenance, UtcTimestamp};
+use time::UtcOffset;
 
 use crate::NATIVE_CSV_COLUMNS;
 use crate::concatenation::ConcatenationStem;
 use crate::error::RecordingError;
 use crate::legacy_v3::{bin::LegacyBinReader, csv, open_legacy};
+use crate::local_time::{infer_offset, local_offset_at, wall_clock_to_utc};
+use crate::manifest::format_offset;
 use crate::naming::SessionStem;
 use crate::native::reader::read_current_csv;
 use crate::normalized::{NormalizedMeta, NormalizedSession, StandaloneInputFormat};
@@ -83,6 +86,7 @@ pub fn open_flat_legacy_concatenation(
     let records = csv::records_from_csv(&rows)?;
     let first = records.first().expect("nonempty rows").timestamp;
     let last = records.last().expect("nonempty rows").timestamp;
+    let offset = local_offset_at(first.inner())?;
     Ok(NormalizedSession::from_parts(
         NormalizedMeta {
             stem: stem_string,
@@ -97,7 +101,7 @@ pub fn open_flat_legacy_concatenation(
             status: SessionStatus::Completed,
             overrun_count: None,
             provenance: TimestampProvenance::Recorded,
-            local_utc_offset: None,
+            local_utc_offset: Some(format_offset(offset)),
         },
         records,
     ))
@@ -141,11 +145,21 @@ fn open_current_csv_standalone(
     if let Some(bin_path) = sibling_path(path, "bin") {
         validate_bin_pair(&bin_path, stem.sample_bits(), &records)?;
     }
+    // Rows are UTC and carry the time since the start; the filename is local.
+    let started_at = match records.first() {
+        Some(first) => {
+            UtcTimestamp::new(first.timestamp.inner() - first.elapsed.unwrap_or_default())
+        }
+        None => wall_clock_to_utc(stem.local_start())?,
+    };
+    let offset = infer_offset(stem.local_start(), started_at.inner(), 60);
     Ok(normalized_from_records(
         stem_string,
         stem,
         records,
         TimestampProvenance::Recorded,
+        started_at,
+        offset,
     ))
 }
 
@@ -170,11 +184,15 @@ fn open_bin_standalone(
     validate_current_source(stem)?;
     let mut reader = LegacyBinReader::open(path, stem.sample_bits())?;
     let records = crate::legacy_v3::bin::records_from_bin(stem, &mut reader)?;
+    let started_at = wall_clock_to_utc(stem.local_start())?;
+    let offset = local_offset_at(started_at.inner())?;
     Ok(normalized_from_records(
         stem_string,
         stem,
         records,
         TimestampProvenance::Estimated,
+        started_at,
+        Some(offset),
     ))
 }
 
@@ -223,6 +241,8 @@ fn normalized_from_records(
     stem: &SessionStem,
     records: Vec<SampleRecord>,
     provenance: TimestampProvenance,
+    started_at: UtcTimestamp,
+    offset: Option<UtcOffset>,
 ) -> NormalizedSession {
     NormalizedSession::from_parts(
         NormalizedMeta {
@@ -233,12 +253,12 @@ fn normalized_from_records(
             fold: stem.fold(),
             sample_bits: stem.sample_bits(),
             interval: stem.interval(),
-            started_at: Some(rngkit_core::UtcTimestamp::new(stem.local_start())),
+            started_at: Some(started_at),
             completed_at: records.last().map(|record| record.timestamp),
             status: SessionStatus::Completed,
             overrun_count: None,
             provenance,
-            local_utc_offset: None,
+            local_utc_offset: offset.map(format_offset),
         },
         records,
     )

@@ -8,6 +8,7 @@ use rngkit_core::{
     SessionStatus, TimestampProvenance, UtcTimestamp,
 };
 
+use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
 
 use crate::concatenation::manifest::{ConcatenationManifest, MIXED_SOURCE_ID, MIXED_SOURCE_LABEL};
@@ -15,6 +16,9 @@ use crate::concatenation::naming::ConcatenationStem;
 use crate::concatenation::writer::{ConcatenationCsvRow, DERIVED_CSV_COLUMNS};
 use crate::error::RecordingError;
 use crate::fsutil::{open_contained, read_contained};
+use crate::local_time::infer_offset;
+use crate::manifest::format_offset;
+use crate::naming::SessionStem;
 use crate::normalized::{NormalizedMeta, NormalizedSession};
 
 /// Opens a derived concatenation directory and returns a normalized session.
@@ -143,6 +147,23 @@ pub fn open_concatenation(dir: impl AsRef<Path>) -> Result<NormalizedSession, Re
     ))
 }
 
+/// Offset of the recorded clock, from input filenames versus their first rows.
+///
+/// The manifest offset belongs to the bundle's creation, not to the inputs.
+/// Bundles written before legacy clocks were converted yield UTC+00:00 here,
+/// so their already-local values are not shifted.
+fn recorded_offset(manifest: &ConcatenationManifest) -> Option<UtcOffset> {
+    let tolerance = (i64::from(manifest.interval().get()) + 60).min(450);
+    manifest.inputs().iter().find_map(|input| {
+        let stem = SessionStem::parse(input.basename().strip_suffix(".csv")?).ok()?;
+        infer_offset(
+            stem.local_start(),
+            input.first_timestamp().inner(),
+            tolerance,
+        )
+    })
+}
+
 pub(crate) fn concatenation_source_label(id: &str) -> String {
     match id {
         SOURCE_ID_BITB => "BitBabbler".into(),
@@ -175,7 +196,7 @@ impl NormalizedSession {
                 status: SessionStatus::Completed,
                 overrun_count: None,
                 provenance: TimestampProvenance::Recorded,
-                local_utc_offset: Some(manifest.local_utc_offset().to_owned()),
+                local_utc_offset: recorded_offset(manifest).map(format_offset),
             },
             records,
         )

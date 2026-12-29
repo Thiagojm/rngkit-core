@@ -8,11 +8,12 @@ use rngkit_core::{SampleBits, SampleIndex, SampleRecord, TimestampProvenance, Ut
 use time::{Date, Month, PrimitiveDateTime, Time};
 
 use crate::error::RecordingError;
+use crate::local_time::wall_clock_to_utc;
 
 /// One version 3 CSV pair: timestamp and one-count.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LegacyCsvRow {
-    /// Parsed timestamp from the CSV.
+    /// Local CSV timestamp converted to UTC.
     pub timestamp: UtcTimestamp,
     /// One-bit count.
     pub ones: u64,
@@ -104,6 +105,7 @@ pub fn records_from_csv(rows: &[LegacyCsvRow]) -> Result<Vec<SampleRecord>, Reco
         .collect()
 }
 
+/// Parses a local wall-clock value and converts it to UTC.
 pub(crate) fn parse_legacy_timestamp(raw: &str) -> Result<UtcTimestamp, RecordingError> {
     let bytes = raw.as_bytes();
     let compact = bytes.len() == 15
@@ -165,9 +167,7 @@ pub(crate) fn parse_legacy_timestamp(raw: &str) -> Result<UtcTimestamp, Recordin
     let time = Time::from_hms(hour, minute, second).map_err(|_| RecordingError::InvalidName {
         reason: format!("invalid timestamp {raw}"),
     })?;
-    Ok(UtcTimestamp::new(
-        PrimitiveDateTime::new(date, time).assume_utc(),
-    ))
+    wall_clock_to_utc(PrimitiveDateTime::new(date, time).assume_utc())
 }
 
 #[cfg(test)]

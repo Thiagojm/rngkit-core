@@ -13,8 +13,9 @@ use rngkit_recording::{
     ConcatenationStem, MIXED_SOURCE_ID, NormalizedSession, SessionStem, join_contained,
 };
 use rust_xlsxwriter::{
-    Chart, ChartFormat, ChartLegendPosition, ChartLine, ChartLineDashType, ChartSolidFill,
-    ChartType, Format, Workbook, Worksheet, XlsxError as BookError,
+    Chart, ChartAxisLabelPosition, ChartAxisTickType, ChartFormat, ChartLegendPosition, ChartLine,
+    ChartLineDashType, ChartSolidFill, ChartType, Format, Workbook, Worksheet,
+    XlsxError as BookError,
 };
 use time::UtcOffset;
 use time::format_description::well_known::Rfc3339;
@@ -105,10 +106,12 @@ impl ReportOptions {
             TimestampProvenance::Estimated => ChartXAxisMode::SampleIndex,
         };
         let mut options = Self::new(source_basename, mode)?;
-        if mode == ChartXAxisMode::RecordedTimestamp
-            && ConcatenationStem::parse(&session.meta().stem).is_err()
-        {
-            options.chart_utc_offset = recorded_clock_offset(session);
+        if mode == ChartXAxisMode::RecordedTimestamp {
+            options.chart_utc_offset = session
+                .meta()
+                .local_utc_offset
+                .as_deref()
+                .and_then(parse_utc_offset);
         }
         Ok(options)
     }
@@ -287,6 +290,13 @@ fn write_workbook(
     Ok(())
 }
 
+/// One typed Summary value, so spreadsheet formulas can use the numbers.
+enum SummaryValue {
+    Text(String),
+    Number(f64),
+    Blank,
+}
+
 fn write_summary(
     worksheet: &mut Worksheet,
     session: &NormalizedSession,
@@ -307,31 +317,29 @@ fn write_summary(
     } else {
         meta.source_id.as_str().to_owned()
     };
-    let values: Vec<String> = vec![
-        source_value,
-        meta.source_variant.clone().unwrap_or_default(),
-        meta.fold.map(|f| f.get().to_string()).unwrap_or_default(),
-        meta.sample_bits.get().to_string(),
-        meta.interval.get().to_string(),
-        fmt_ts(meta.started_at),
-        fmt_ts(meta.completed_at),
-        duration_label(meta.started_at, meta.completed_at),
-        format!("{:?}", meta.status).to_ascii_lowercase(),
-        snapshots.len().to_string(),
-        last.map(|s| s.total_bits.to_string())
-            .unwrap_or_else(|| "0".into()),
-        last.map(|s| s.total_ones.to_string())
-            .unwrap_or_else(|| "0".into()),
-        last.map(|s| format!("{:.10}", s.proportion))
-            .unwrap_or_else(|| "0".into()),
-        last.map(|s| format!("{:.10}", s.deviation))
-            .unwrap_or_else(|| "0".into()),
-        last.map(|s| format!("{:.10}", s.z))
-            .unwrap_or_else(|| "0".into()),
-        meta.overrun_count
-            .map(|n| n.to_string())
-            .unwrap_or_default(),
-        provenance_label(meta.provenance).to_owned(),
+    let text = SummaryValue::Text;
+    let count = |value: u64| SummaryValue::Number(value as f64);
+    let values = [
+        text(source_value),
+        text(meta.source_variant.clone().unwrap_or_default()),
+        meta.fold
+            .map_or(SummaryValue::Blank, |f| count(f.get().into())),
+        count(meta.sample_bits.get().into()),
+        count(meta.interval.get().into()),
+        text(fmt_ts(meta.started_at)),
+        text(fmt_ts(meta.completed_at)),
+        duration_seconds(meta.started_at, meta.completed_at)
+            .map_or(SummaryValue::Blank, SummaryValue::Number),
+        text(format!("{:?}", meta.status).to_ascii_lowercase()),
+        count(snapshots.len() as u64),
+        SummaryValue::Number(last.map_or(0.0, |s| s.total_bits as f64)),
+        SummaryValue::Number(last.map_or(0.0, |s| s.total_ones as f64)),
+        SummaryValue::Number(last.map_or(0.0, |s| (s.total_bits - s.total_ones) as f64)),
+        SummaryValue::Number(last.map_or(0.0, |s| s.proportion)),
+        SummaryValue::Number(last.map_or(0.0, |s| s.deviation)),
+        SummaryValue::Number(last.map_or(0.0, |s| s.z)),
+        meta.overrun_count.map_or(SummaryValue::Blank, count),
+        text(provenance_label(meta.provenance).to_owned()),
     ];
     for (i, (field, value)) in SUMMARY_FIELDS.iter().zip(values.iter()).enumerate() {
         let row = u32::try_from(i + 1).map_err(|_| XlsxError::RowLimit {
@@ -339,7 +347,13 @@ fn write_summary(
             limit: EXCEL_MAX_SAMPLE_ROWS,
         })?;
         worksheet.write(row, 0, *field).map_err(map_book)?;
-        worksheet.write(row, 1, value.as_str()).map_err(map_book)?;
+        match value {
+            SummaryValue::Text(value) => worksheet.write_string(row, 1, value).map_err(map_book)?,
+            SummaryValue::Number(value) => {
+                worksheet.write_number(row, 1, *value).map_err(map_book)?
+            }
+            SummaryValue::Blank => continue,
+        };
     }
     Ok(())
 }
@@ -370,6 +384,7 @@ fn write_samples(
             .write(0, u16::try_from(col).expect("col"), *header)
             .map_err(map_book)?;
     }
+    let with_date = spans_multiple_days(session, options.chart_utc_offset);
     for (i, (record, snap)) in session.records().iter().zip(snapshots.iter()).enumerate() {
         let row = u32::try_from(i + 1).map_err(|_| XlsxError::RowLimit {
             count: i as u64,
@@ -401,7 +416,7 @@ fn write_samples(
                 .write_string(
                     row,
                     11,
-                    fmt_clock(record.timestamp, options.chart_utc_offset),
+                    fmt_clock(record.timestamp, options.chart_utc_offset, with_date),
                 )
                 .map_err(map_book)?,
             ChartXAxisMode::SampleIndex => worksheet
@@ -445,7 +460,11 @@ fn build_chart(
         session.meta().sample_bits.get()
     );
     chart.y_axis().set_name(&y_axis_title);
-    chart.x_axis().set_major_gridlines(false);
+    chart
+        .x_axis()
+        .set_major_gridlines(false)
+        .set_label_position(ChartAxisLabelPosition::Low)
+        .set_major_tick_type(ChartAxisTickType::None);
     chart
         .y_axis()
         .set_major_gridlines_line(ChartLine::new().set_color("#D1D5DB").set_width(0.75));
@@ -469,7 +488,9 @@ fn build_chart(
         .set_name(REF_ZERO)
         .set_categories((SAMPLES_SHEET, 1, category_col, last, category_col))
         .set_values((SAMPLES_SHEET, 1, 8, last, 8))
-        .set_format(ChartFormat::new().set_line(ChartLine::new().set_color("#94A3B8")));
+        .set_format(
+            ChartFormat::new().set_line(ChartLine::new().set_color("#94A3B8").set_width(1.0)),
+        );
     chart
         .add_series()
         .set_name(REF_PLUS)
@@ -520,44 +541,24 @@ fn fmt_ts(ts: Option<rngkit_core::UtcTimestamp>) -> String {
         .unwrap_or_default()
 }
 
-fn fmt_clock(ts: rngkit_core::UtcTimestamp, offset: Option<UtcOffset>) -> String {
-    let timestamp = offset.map_or_else(|| ts.inner(), |offset| ts.inner().to_offset(offset));
-    timestamp
-        .format(&format_description!("[hour]:[minute]:[second]"))
-        .unwrap_or_default()
+fn fmt_clock(ts: rngkit_core::UtcTimestamp, offset: Option<UtcOffset>, with_date: bool) -> String {
+    let timestamp = ts.inner().to_offset(offset.unwrap_or(UtcOffset::UTC));
+    if with_date {
+        timestamp.format(&format_description!(
+            "[year]-[month]-[day] [hour]:[minute]:[second]"
+        ))
+    } else {
+        timestamp.format(&format_description!("[hour]:[minute]:[second]"))
+    }
+    .unwrap_or_default()
 }
 
-fn recorded_clock_offset(session: &NormalizedSession) -> Option<UtcOffset> {
-    if let Some(raw) = session.meta().local_utc_offset.as_deref() {
-        return parse_utc_offset(raw);
-    }
-
-    // Standalone current CSVs have no manifest. Their stem retains the local
-    // wall-clock start while their rows retain UTC, so their difference reveals
-    // the system offset. Legacy rows already contain local wall-clock values and
-    // naturally infer UTC+00:00 here, avoiding a second conversion.
-    let filename_start = session.meta().started_at?.inner();
-    let first_record = session.records().first()?.timestamp.inner();
-    let difference = (filename_start - first_record).whole_seconds();
-    let rounded = if difference >= 0 {
-        ((difference + 450) / 900) * 900
-    } else {
-        ((difference - 450) / 900) * 900
+fn spans_multiple_days(session: &NormalizedSession, offset: Option<UtcOffset>) -> bool {
+    let day = |record: &rngkit_core::SampleRecord| {
+        let offset = offset.unwrap_or(UtcOffset::UTC);
+        record.timestamp.inner().to_offset(offset).date()
     };
-    let tolerance = session
-        .records()
-        .first()
-        .and_then(|record| record.acquisition)
-        .map_or(60, |duration| {
-            i64::try_from(duration.as_secs())
-                .unwrap_or(i64::MAX)
-                .saturating_add(2)
-                .clamp(60, 450)
-        });
-    if !(-43_200..=50_400).contains(&rounded) || (difference - rounded).abs() > tolerance {
-        return None;
-    }
-    UtcOffset::from_whole_seconds(i32::try_from(rounded).ok()?).ok()
+    session.records().first().map(day) != session.records().last().map(day)
 }
 
 fn parse_utc_offset(raw: &str) -> Option<UtcOffset> {
@@ -571,17 +572,12 @@ fn parse_utc_offset(raw: &str) -> Option<UtcOffset> {
     UtcOffset::from_hms(sign * hours, sign * minutes, 0).ok()
 }
 
-fn duration_label(
+fn duration_seconds(
     start: Option<rngkit_core::UtcTimestamp>,
     end: Option<rngkit_core::UtcTimestamp>,
-) -> String {
-    match (start, end) {
-        (Some(start), Some(end)) => {
-            let delta = end.inner() - start.inner();
-            format!("{}s", delta.whole_seconds())
-        }
-        _ => String::new(),
-    }
+) -> Option<f64> {
+    let delta = end?.inner() - start?.inner();
+    Some(delta.whole_milliseconds() as f64 / 1000.0)
 }
 
 fn provenance_label(p: TimestampProvenance) -> &'static str {

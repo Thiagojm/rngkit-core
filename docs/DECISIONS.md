@@ -139,14 +139,13 @@
 - Impact: consumers must pin an exact reachable revision; `mixed` is not a
   collectable source
 
-### MSRV-compatible Excel stack (2026-08-21)
+### MSRV 1.94 and current dependencies (2026-12-29)
 
-- Status: accepted
-- Contract:
-  - `rust_xlsxwriter = 0.96.0` (MSRV 1.83); not 0.97+ (MSRV 1.88)
-  - Test reader `calamine = 0.35.0` (MSRV 1.83); not 0.36+ (MSRV 1.88)
-- Why: workspace MSRV is 1.85; latest Excel crates require 1.88
-- Impact: pin these versions in the workspace table; bump only after MSRV review
+- Status: accepted; replaces the 1.85 floor and its Excel version limits
+- Contract: `rust_xlsxwriter` and the test reader `calamine` stay pinned to exact
+  versions because reports depend on their output
+- Why: current Tauri, dialog plugin, Excel, and time releases need up to Rust 1.94
+- Impact: bump the pinned Excel crates only with a visual check of a report
 
 ### Flat legacy concatenation and contextual report charts (2026-08-25)
 
@@ -179,15 +178,28 @@
   - A current standalone CSV without a manifest infers the offset from the
     local wall-clock start in its canonical filename and its first recorded UTC
     row, rounded to a valid 15-minute offset.
-  - Legacy CSV rows already represent local wall-clock values and are not
-    shifted a second time. Flat and manifest-backed concatenations retain their
-    normalized per-row clocks; BIN-only charts remain sample-index based.
+  - Amended 2026-12-29: legacy CSV rows and filename starts are local wall
+    clocks, so every reader and Combine convert them to UTC with this
+    computer's time zone at that date (legacy files record no zone). Ordering
+    and overlap checks therefore compare real instants.
+  - Concatenation charts infer the offset from input filenames versus their
+    first rows. Older bundles with unconverted legacy clocks infer `+00:00`
+    and keep their displayed clock; recreate them to correct order or UTC.
+  - BIN-only charts remain sample-index based. Clock labels include the date
+    when the recorded range crosses a local day.
   - The full normalized timestamp column is unchanged; only the hidden chart
     category clock labels are localized.
 - Why: chart labels should match the collection machine's local clock without
   discarding UTC data or inventing times for BIN-only inputs.
 - Impact: consumers must pin an exact reachable `rngkit-core` revision that
   contains this behavior.
+
+### Typed Summary sheet (2026-12-29)
+
+- Summary numbers are numeric cells. `Duration seconds` replaces the `Duration`
+  text and `Total zeros` follows `Total ones`.
+- Native readers still do not recount BIN bits against CSV: left out after the user
+  questioned its value, since mostly deliberate edits would trigger it.
 
 ### TrueRNG input freshness (2026-09-09)
 

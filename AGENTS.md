@@ -9,7 +9,7 @@
 
 ## Verified commands (Windows host, through 2026-08-22)
 
-From the workspace root. Stable is rustc 1.97.1; MSRV toolchain `1.85.0` is
+From the workspace root. Stable is rustc 1.101.0; MSRV toolchain `1.94.0` is
 installed. Do not install a missing toolchain silently.
 
 ```text
@@ -19,8 +19,8 @@ cargo check --workspace --all-targets --all-features
 cargo test --workspace --all-targets --all-features
 cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo test --workspace --doc --all-features
-cargo +1.85.0 check --workspace --all-targets --all-features
-cargo +1.85.0 test --workspace --all-targets --all-features
+cargo +1.94.0 check --workspace --all-targets --all-features
+cargo +1.94.0 test --workspace --all-targets --all-features
 cargo tree --workspace --all-features
 cargo check -p rngkit-sources --no-default-features
 cargo check -p rngkit-sources --no-default-features --features bitb

@@ -400,12 +400,12 @@ fn for_each_current_csv_row(
             });
         }
         let timestamp = row.to_record()?.timestamp;
-        if let Some(previous) = prev {
-            if timestamp < previous {
-                return Err(RecordingError::DecreasingConcatenationTimestamp {
-                    basename: basename.to_owned(),
-                });
-            }
+        if let Some(previous) = prev
+            && timestamp < previous
+        {
+            return Err(RecordingError::DecreasingConcatenationTimestamp {
+                basename: basename.to_owned(),
+            });
         }
         visit(timestamp, row.ones)?;
         first.get_or_insert(timestamp);
@@ -474,12 +474,12 @@ pub(crate) fn for_each_legacy_csv_row(
                 });
             }
             let (timestamp, ones) = parse_legacy_csv_line(trimmed, index + 1, sample_bits)?;
-            if let Some(previous) = prev {
-                if timestamp < previous {
-                    return Err(RecordingError::DecreasingConcatenationTimestamp {
-                        basename: basename.to_owned(),
-                    });
-                }
+            if let Some(previous) = prev
+                && timestamp < previous
+            {
+                return Err(RecordingError::DecreasingConcatenationTimestamp {
+                    basename: basename.to_owned(),
+                });
             }
             visit(timestamp, ones)?;
             if first.is_none() {
